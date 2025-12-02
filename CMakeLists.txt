@@ -22,7 +22,14 @@ add_executable(hw hw.cpp)
 
 add_executable(owl_composite owl_composite.cpp)
 
+add_executable(visualizer_snippet visualizer_snippet.cpp)
+
 # Link libraries
+target_link_libraries(escl_test_capture 
+    Zivid::Core
+    Zivid::Visualization
+    )
+
 target_link_libraries(escl_test_capture 
     Zivid::Core
     Zivid::Visualization
@@ -33,6 +40,12 @@ target_link_libraries(owl_composite
     Zivid::Visualization
     )
 
+target_link_libraries(visualizer_snippet 
+    Zivid::Core
+    Zivid::Visualization
+    )
+
+#include directories
 target_include_directories(owl_composite PRIVATE
     "C:/Users/ESCL/Documents/eigen-5.0.0/eigen-5.0.0"
 )
