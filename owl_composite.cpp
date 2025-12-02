@@ -28,6 +28,8 @@ namespace
 
 int main () {
 
+    std::cout << "running" << std::endl;
+
     const auto directory = std::filesystem::path(ZIVID_SAMPLE_DATA_DIR);
 
     if(!std::filesystem::exists(directory))
@@ -41,8 +43,10 @@ int main () {
         throw std::runtime_error(oss.str());
     }
 
-    const auto frame1 = Zivid::Frame((directory / "owl1.ply").string());
-    const auto frame2 = Zivid::Frame((directory / "owl2.ply").string());
+    std::cout << "frame 1" << std::endl;
+    const auto frame1 = Zivid::Frame((directory / "owl1.zdf").string());
+    std::cout << "frame 2" << std::endl;
+    const auto frame2 = Zivid::Frame((directory / "owl2.zdf").string());
 
     std::cout << "Converting organized point clouds to unorganized point clouds and voxel downsampling"
             << std::endl;
