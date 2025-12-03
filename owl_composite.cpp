@@ -8,6 +8,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <vector>
 
 #define ZIVID_SAMPLE_DATA_DIR "C:\\Users\\ESCL\\Documents\\ZividStuff\\owl_scans"
 
@@ -27,6 +28,7 @@ namespace
 } // namespace
 
 int main () {
+    Zivid::Application app;
 
     std::cout << "running" << std::endl;
 
@@ -43,52 +45,65 @@ int main () {
         throw std::runtime_error(oss.str());
     }
 
-    std::cout << "frame 1" << std::endl;
-    const auto frame1 = Zivid::Frame((directory / "owl1.zdf").string());
-    std::cout << "frame 2" << std::endl;
-    const auto frame2 = Zivid::Frame((directory / "owl2.zdf").string());
+    int number_frames = 21;
 
-    std::cout << "Converting organized point clouds to unorganized point clouds and voxel downsampling"
-            << std::endl;
-    const auto unorganizedPointCloud1 = frame1.pointCloud().toUnorganizedPointCloud();
-    const auto unorganizedPointCloud2 = frame2.pointCloud().toUnorganizedPointCloud();
+    std::vector<Zivid::Frame> frames(number_frames);
+
+    for (int i = 0; i < number_frames; i++) {
+        frames[i] = Zivid::Frame((directory / ("owl" + std::to_string(i+1) + ".zdf")).string());
+    }
+    
+    Zivid::UnorganizedPointCloud unorganizedNotStitchedPointCloud;
+
+    std::vector<Zivid::UnorganizedPointCloud> unorganizedPointClouds(number_frames);
+    for (int i = 0; i < number_frames; i++) {
+        unorganizedPointClouds[i] = frames[i].pointCloud().toUnorganizedPointCloud().voxelDownsampled(1.0, 3);
+        unorganizedNotStitchedPointCloud.extend(unorganizedPointClouds[i]);
+    }
 
     std::cout << "Displaying point clouds before stitching" << std::endl;
-    Zivid::UnorganizedPointCloud unorganizedNotStitchedPointCloud;
-    unorganizedNotStitchedPointCloud.extend(unorganizedPointCloud1);
-    unorganizedNotStitchedPointCloud.extend(unorganizedPointCloud2);
     visualizePointCloud(unorganizedNotStitchedPointCloud);
 
     std::cout << "Estimating transformation between point clouds" << std::endl;
-    const auto unorganizedPointCloud1LPCR = unorganizedPointCloud1.voxelDownsampled(1.0, 3);
-    const auto unorganizedPointCloud2LPCR = unorganizedPointCloud2.voxelDownsampled(1.0, 3);
-    const auto registrationParams = Zivid::Experimental::LocalPointCloudRegistrationParameters{};
-    const auto localPointCloudRegistrationResult = Zivid::Experimental::Toolbox::localPointCloudRegistration(
-        unorganizedPointCloud1LPCR, unorganizedPointCloud2LPCR, registrationParams);
+    
+    Zivid::UnorganizedPointCloud unorganizedStitchedPointCloud;
+    auto registrationParams = Zivid::Experimental::LocalPointCloudRegistrationParameters{};
+    auto previousToCurrentPointCloudTransform = Zivid::Matrix4x4::identity();
 
-    if(!localPointCloudRegistrationResult.converged())
+    for(int i = 0; i < number_frames; i++)
     {
-        throw std::runtime_error("Registration did not converge...");
+        const auto unorganizedPointCloud = frames[i].pointCloud().toUnorganizedPointCloud().voxelDownsampled(1.0, 2);
+
+        if(i != 0)
+        {
+            if(unorganizedStitchedPointCloud.size() < 4 || unorganizedPointCloud.size() < 4)
+            {
+                std::cout << "Not enough points for registration, skipping stitching..." << std::endl;
+                continue;
+            }
+
+            const auto registrationResult = Zivid::Experimental::Toolbox::localPointCloudRegistration(
+                unorganizedStitchedPointCloud,
+                unorganizedPointCloud,
+                registrationParams,
+                previousToCurrentPointCloudTransform);
+
+            if(!registrationResult.converged())
+            {
+                std::cout << "Registration did not converge..." << std::endl;
+                continue;
+            }
+
+            previousToCurrentPointCloudTransform = registrationResult.transform().toMatrix();
+            unorganizedStitchedPointCloud.transform(previousToCurrentPointCloudTransform.inverse());
+        }
+
+        unorganizedStitchedPointCloud.extend(unorganizedPointCloud);
+        std::cout << "Captures done: " << i << std::endl;
     }
 
-    const auto pointCloud1ToPointCloud2Transform = localPointCloudRegistrationResult.transform();
-    const auto unorganizedPointCloud2Transformed =
-        unorganizedPointCloud2.transformed(pointCloud1ToPointCloud2Transform.toMatrix());
-
-    std::cout << "Stitching and displaying painted point clouds to evaluate stitching quality" << std::endl;
-    Zivid::UnorganizedPointCloud finalPointCloud;
-    finalPointCloud.extend(unorganizedPointCloud1);
-    finalPointCloud.extend(unorganizedPointCloud2Transformed);
-
-    Zivid::UnorganizedPointCloud paintedFinalPointCloud;
-    paintedFinalPointCloud.extend(unorganizedPointCloud1.paintedUniformColor(Zivid::ColorRGBA{ 255, 0, 0, 255 }));
-    paintedFinalPointCloud.extend(
-        unorganizedPointCloud2Transformed.paintedUniformColor(Zivid::ColorRGBA{ 0, 255, 0, 255 }));
-    visualizePointCloud(paintedFinalPointCloud);
-
     std::cout << "Voxel-downsampling the stitched point cloud" << std::endl;
-    finalPointCloud = finalPointCloud.voxelDownsampled(2.0, 1);
-    std::cout << "Visualize the overlapped point clouds" << std::endl;
-    visualizePointCloud(finalPointCloud);
+    unorganizedStitchedPointCloud = unorganizedStitchedPointCloud.voxelDownsampled(0.75, 2);
 
+    visualizePointCloud(unorganizedStitchedPointCloud);
 }
